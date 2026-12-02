@@ -19,6 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--text", help="hash this text instead of a file")
     src.add_argument("--hex", help="use this hex digest (64 or 128 hex characters) as-is")
     p.add_argument("--algo", default="sha256", choices=("sha256", "sha512"), help="hash algorithm (default sha256)")
+    p.add_argument("--salt", help="text mixed into the checksum before drawing, so the same file or text "
+                                  "gets a different badge (not used with --hex)")
     p.add_argument("--style", default="netrunner", choices=STYLES,
                    help="badge style: netrunner (neon ID card) or document (flat, for engineering documents)")
     p.add_argument("--format", default="svg",
@@ -28,13 +30,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=f"visual256 {__version__}")
     a = p.parse_args(argv)
 
+    if a.hex and a.salt:
+        print("visual256: --salt is not used with --hex (already a digest)", file=sys.stderr)
+        return 2
+
     try:
         if a.hex:
             badge = Badge.from_hex(a.hex, a.style)
         elif a.text is not None:
-            badge = Badge.from_text(a.text, a.algo, a.style)
+            badge = Badge.from_text(a.text, a.algo, a.style, a.salt)
         else:
-            badge = Badge.from_file(a.file, a.algo, a.style)
+            badge = Badge.from_file(a.file, a.algo, a.style, a.salt)
     except (OSError, ValueError) as e:
         print(f"visual256: {e}", file=sys.stderr)
         return 2
