@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,7 +27,12 @@ class Badge:
     the checksum changes everything. The spoken backup (`mnemonic`) encodes the checksum itself.
 
     `style` picks the look: "netrunner" (the neon ID card) or "document" (flat and print-friendly,
-    for engineering documents). The two styles use different bits, so their badges are unrelated."""
+    for engineering documents). The two styles use different bits, so their badges are unrelated.
+
+    `from_file`, `from_text` and `from_data` take an optional `salt`: a text string mixed into the
+    checksum (via HMAC) before the badge is drawn, so the same file or text gets a different badge
+    under a different salt. `from_hex` and `from_bytes` take no salt; they start from a digest
+    that is already computed."""
 
     digest: bytes
     style: str = "netrunner"
@@ -51,16 +57,18 @@ class Badge:
             raise ValueError("expected 64 or 128 hex characters") from None
 
     @classmethod
-    def from_data(cls, data: bytes, algo: str = "sha256", style: str = "netrunner") -> "Badge":
-        return cls(_hash(algo).__call__(data).digest(), style)
+    def from_data(cls, data: bytes, algo: str = "sha256", style: str = "netrunner", salt: str | None = None) -> "Badge":
+        h = _hasher(algo, salt)
+        h.update(data)
+        return cls(h.digest(), style)
 
     @classmethod
-    def from_text(cls, text: str, algo: str = "sha256", style: str = "netrunner") -> "Badge":
-        return cls.from_data(text.encode("utf-8"), algo, style)
+    def from_text(cls, text: str, algo: str = "sha256", style: str = "netrunner", salt: str | None = None) -> "Badge":
+        return cls.from_data(text.encode("utf-8"), algo, style, salt)
 
     @classmethod
-    def from_file(cls, path: str | Path, algo: str = "sha256", style: str = "netrunner") -> "Badge":
-        h = _hash(algo)()
+    def from_file(cls, path: str | Path, algo: str = "sha256", style: str = "netrunner", salt: str | None = None) -> "Badge":
+        h = _hasher(algo, salt)
         with open(path, "rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 h.update(chunk)
@@ -168,3 +176,11 @@ def _hash(algo: str):
     if algo not in ("sha256", "sha512"):
         raise ValueError("algo must be sha256 or sha512")
     return getattr(hashlib, algo)
+
+
+def _hasher(algo: str, salt: str | None):
+    """A hash object with an `update`/`digest` interface, salted with HMAC if `salt` is given."""
+    ctor = _hash(algo)
+    if salt is None:
+        return ctor()
+    return hmac.new(salt.encode("utf-8"), digestmod=ctor)

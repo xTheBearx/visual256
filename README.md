@@ -47,6 +47,10 @@ visual256 --text "hello" --algo sha512 --format svg
 ```
 
 ```bash
+visual256 release.tar.gz --salt "my-project" --format svg
+```
+
+```bash
 visual256 --hex 5a725ab992a13c91274e2cc90248be7fe397a725a8a530ea09312bbd5d78e18e --format describe,words
 ```
 
@@ -58,12 +62,18 @@ Formats: `svg`, `png`, `pdf`, `datauri`, `html` (an `<img>` tag), `words` (24-wo
 and `describe` (every feature in plain language). Files are written next to the input, or to the
 path given with `-o` (without extension).
 
+`--salt TEXT` (file and `--text` input only, not `--hex`) mixes a text string into the file's or
+text's checksum before the badge is drawn, via HMAC with the salt as key. The same object gets a
+different checksum, and so a different-looking badge, under a different salt; the spoken backup
+and the hex shown on the badge are of that salted checksum, not the original one.
+
 ## Python
 
 ```python
 from visual256 import Badge
 
 badge = Badge.from_file("release.tar.gz")   # or from_text, from_hex, from_bytes
+badge = Badge.from_file("release.tar.gz", salt="my-project")  # same file, different badge
 svg = badge.svg(width=256)                   # str
 png = badge.png(width=512)                   # bytes, needs resvg-py
 tag = badge.html_img()                       # <img> with an embedded SVG, 256 × 128

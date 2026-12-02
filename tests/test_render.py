@@ -102,6 +102,39 @@ def test_cli_hex_input_and_errors(capsys):
     assert main(["--text", "x", "--format", "gif"]) == 2
 
 
+def test_salt_changes_the_digest_but_stays_deterministic():
+    plain = Badge.from_text("same input")
+    salted = Badge.from_text("same input", salt="pepper")
+    assert salted.digest != plain.digest
+    assert Badge.from_text("same input", salt="pepper").digest == salted.digest
+    assert Badge.from_text("same input", salt="other").digest != salted.digest
+
+
+def test_salt_works_for_files_and_matches_text_salting(tmp_path):
+    import hmac
+
+    assert Badge.from_data(b"hello world", salt="pepper").digest == hmac.new(
+        b"pepper", b"hello world", hashlib.sha256
+    ).digest()
+
+    target = tmp_path / "file.bin"
+    target.write_bytes(b"hello world")
+    assert Badge.from_file(target, salt="pepper").digest == Badge.from_data(b"hello world", salt="pepper").digest
+
+
+def test_cli_salt_is_rejected_with_hex():
+    digest = hashlib.sha256(b"x").hexdigest()
+    assert main(["--hex", digest, "--salt", "pepper", "--format", "words"]) == 2
+
+
+def test_cli_salt_changes_output(capsys):
+    assert main(["--text", "x", "--format", "describe"]) == 0
+    plain = capsys.readouterr().out
+    assert main(["--text", "x", "--salt", "pepper", "--format", "describe"]) == 0
+    salted = capsys.readouterr().out
+    assert plain != salted
+
+
 def test_background_is_a_gradient():
     svg = Badge.from_text("gradient").svg()
     assert "Gradient" in svg and 'fill="url(#lg' in svg
